@@ -388,9 +388,6 @@ function renderPanelMunicipio(p, anclado = false) {
     <div class="ip-bar"></div>
     <div class="ip-body">
       ${anclado ? `<button type="button" class="ip-close" id="ip-close-btn" aria-label="Quitar fijado">&times;</button>` : ''}
-      <div class="ip-header">
-        <span class="ip-tag">${escHtml(p.natcode || '')}</span>
-      </div>
       <div class="ip-name">${escHtml(municipio)}</div>
       ${dir ? `<div class="ip-sub">${escHtml(dir)}</div>` : ''}
       <div class="ip-sep"></div>
