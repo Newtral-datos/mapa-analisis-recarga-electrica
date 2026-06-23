@@ -20,7 +20,7 @@ function capaPoligonoActual() {
 /* Extensión a encuadrar por defecto: península + Baleares + Canarias */
 const SPAIN_BOUNDS = [[-18.5, 27.3], [4.6, 44.1]];
 /* Margen extra para que la vista por defecto quede más alejada que el encuadre ajustado */
-const ZOOM_OUT_EXTRA = 1;
+const ZOOM_OUT_EXTRA = 0;
 
 /* ── Mapa ── */
 const map = new maplibregl.Map({
