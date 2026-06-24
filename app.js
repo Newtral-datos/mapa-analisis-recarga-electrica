@@ -7,14 +7,14 @@ const SOURCE_LAYER   = 'secciones';
 
 const PUNTOS_FILE  = 'geodata_locations.pmtiles';
 const PUNTOS_LAYER = 'secciones'; // nombre de capa heredado del tippecanoe original
-let puntosVisibles = false;
 
 const MUNICIPIOS_FILE  = 'municipios.pmtiles';
 const MUNICIPIOS_LAYER = 'secciones'; // nombre de capa heredado del tippecanoe original
-/* ── Estado inicial desde la URL (?vista=secciones&color=cargadores10k) para poder enlazar a una vista concreta ── */
+/* ── Estado inicial desde la URL (?vista=secciones&color=cargadores10k&puntos=1) para poder enlazar a una vista concreta ── */
 const urlParams = new URLSearchParams(window.location.search);
 let vistaPoligonos = urlParams.get('vista') === 'secciones' ? 'secciones' : 'municipios'; // 'secciones' | 'municipios'
 let colorSeccion = urlParams.get('color') === 'cargadores10k' ? 'cargadores10k' : 'distancia'; // 'distancia' | 'cargadores10k' — solo aplica a la vista de secciones
+let puntosVisibles = urlParams.get('puntos') === '1';
 
 function capaPoligonoActual() {
   return vistaPoligonos === 'secciones' ? 'secciones-fill' : 'municipios-fill';
@@ -30,6 +30,7 @@ function syncUrl() {
   const params = new URLSearchParams();
   if (vistaPoligonos !== 'municipios') params.set('vista', vistaPoligonos);
   if (colorSeccion !== 'distancia') params.set('color', colorSeccion);
+  if (puntosVisibles) params.set('puntos', '1');
   const query = params.toString();
   history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
 }
@@ -50,6 +51,14 @@ function aplicarColor(color) {
   colorSeccion = color;
   document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('active', b.dataset.color === color));
   map.setPaintProperty('secciones-fill', 'fill-color', colorSeccionActivo());
+}
+
+function aplicarPuntos(visible) {
+  puntosVisibles = visible;
+  map.setLayoutProperty('puntos-circle', 'visibility', visible ? 'visible' : 'none');
+  const togglePuntosBtn = document.getElementById('toggle-puntos-btn');
+  togglePuntosBtn.classList.toggle('active', visible);
+  togglePuntosBtn.setAttribute('aria-pressed', String(visible));
 }
 
 /* Extensión a encuadrar por defecto: península + Baleares + Canarias */
@@ -311,6 +320,7 @@ map.on('load', async () => { try {
   /* Aplicar el estado inicial leído de la URL (visibilidad de capas, paint y clases activas de los botones) */
   aplicarVista(vistaPoligonos);
   aplicarColor(colorSeccion);
+  aplicarPuntos(puntosVisibles);
 
   /* Controles */
   map.addControl(new GeocoderControl(), 'top-right');
@@ -363,13 +373,10 @@ map.on('load', async () => { try {
   );
 
   /* ── Toggle puntos de recarga ── */
-  const togglePuntosBtn = document.getElementById('toggle-puntos-btn');
-  togglePuntosBtn.addEventListener('click', () => {
-    puntosVisibles = !puntosVisibles;
-    map.setLayoutProperty('puntos-circle', 'visibility', puntosVisibles ? 'visible' : 'none');
-    togglePuntosBtn.classList.toggle('active', puntosVisibles);
-    togglePuntosBtn.setAttribute('aria-pressed', String(puntosVisibles));
+  document.getElementById('toggle-puntos-btn').addEventListener('click', () => {
+    aplicarPuntos(!puntosVisibles);
     renderLeyenda();
+    syncUrl();
   });
 
   /* ── Toggle vista de polígonos (secciones / municipios) ── */
