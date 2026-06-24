@@ -11,8 +11,10 @@ let puntosVisibles = false;
 
 const MUNICIPIOS_FILE  = 'municipios.pmtiles';
 const MUNICIPIOS_LAYER = 'secciones'; // nombre de capa heredado del tippecanoe original
-let vistaPoligonos = 'municipios'; // 'secciones' | 'municipios'
-let colorSeccion = 'distancia'; // 'distancia' | 'cargadores10k' — solo aplica a la vista de secciones
+/* ── Estado inicial desde la URL (?vista=secciones&color=cargadores10k) para poder enlazar a una vista concreta ── */
+const urlParams = new URLSearchParams(window.location.search);
+let vistaPoligonos = urlParams.get('vista') === 'secciones' ? 'secciones' : 'municipios'; // 'secciones' | 'municipios'
+let colorSeccion = urlParams.get('color') === 'cargadores10k' ? 'cargadores10k' : 'distancia'; // 'distancia' | 'cargadores10k' — solo aplica a la vista de secciones
 
 function capaPoligonoActual() {
   return vistaPoligonos === 'secciones' ? 'secciones-fill' : 'municipios-fill';
@@ -20,6 +22,34 @@ function capaPoligonoActual() {
 
 function colorSeccionActivo() {
   return colorSeccion === 'cargadores10k' ? cargadores10kColor : distanciaColor;
+}
+
+/* Refleja vistaPoligonos/colorSeccion en la URL sin añadir entradas al historial,
+   para que la barra de direcciones se pueda copiar como enlace a la vista actual */
+function syncUrl() {
+  const params = new URLSearchParams();
+  if (vistaPoligonos !== 'municipios') params.set('vista', vistaPoligonos);
+  if (colorSeccion !== 'distancia') params.set('color', colorSeccion);
+  const query = params.toString();
+  history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
+}
+
+function aplicarVista(vista) {
+  vistaPoligonos = vista;
+  document.querySelectorAll('[data-vista]').forEach(b => b.classList.toggle('active', b.dataset.vista === vista));
+
+  const seccionesVisibles = vista === 'secciones';
+  map.setLayoutProperty('secciones-fill', 'visibility', seccionesVisibles ? 'visible' : 'none');
+  map.setLayoutProperty('secciones-line', 'visibility', seccionesVisibles ? 'visible' : 'none');
+  map.setLayoutProperty('municipios-fill', 'visibility', seccionesVisibles ? 'none' : 'visible');
+  map.setLayoutProperty('municipios-line', 'visibility', seccionesVisibles ? 'none' : 'visible');
+  document.getElementById('color-toggle').classList.toggle('toggle-hidden', !seccionesVisibles);
+}
+
+function aplicarColor(color) {
+  colorSeccion = color;
+  document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('active', b.dataset.color === color));
+  map.setPaintProperty('secciones-fill', 'fill-color', colorSeccionActivo());
 }
 
 /* Extensión a encuadrar por defecto: península + Baleares + Canarias */
@@ -278,6 +308,10 @@ map.on('load', async () => { try {
     },
   });
 
+  /* Aplicar el estado inicial leído de la URL (visibilidad de capas, paint y clases activas de los botones) */
+  aplicarVista(vistaPoligonos);
+  aplicarColor(colorSeccion);
+
   /* Controles */
   map.addControl(new GeocoderControl(), 'top-right');
   map.addControl(new maplibregl.NavigationControl(), 'top-right');
@@ -339,36 +373,27 @@ map.on('load', async () => { try {
   });
 
   /* ── Toggle vista de polígonos (secciones / municipios) ── */
-  const colorToggle = document.getElementById('color-toggle');
   document.querySelectorAll('[data-vista]').forEach(btn => {
     btn.addEventListener('click', () => {
-      vistaPoligonos = btn.dataset.vista;
-      document.querySelectorAll('[data-vista]').forEach(b => b.classList.toggle('active', b === btn));
-
-      const seccionesVisibles = vistaPoligonos === 'secciones';
-      map.setLayoutProperty('secciones-fill', 'visibility', seccionesVisibles ? 'visible' : 'none');
-      map.setLayoutProperty('secciones-line', 'visibility', seccionesVisibles ? 'visible' : 'none');
-      map.setLayoutProperty('municipios-fill', 'visibility', seccionesVisibles ? 'none' : 'visible');
-      map.setLayoutProperty('municipios-line', 'visibility', seccionesVisibles ? 'none' : 'visible');
-      colorToggle.classList.toggle('toggle-hidden', !seccionesVisibles);
+      aplicarVista(btn.dataset.vista);
 
       panelAnclado = false;
       infoPanel.classList.add('ip-hidden');
       infoPanel.classList.remove('ip-anclado');
       renderLeyenda();
+      syncUrl();
     });
   });
 
   /* ── Toggle de color dentro de la vista de secciones (distancia / cargadores·10k hab) ── */
   document.querySelectorAll('[data-color]').forEach(btn => {
     btn.addEventListener('click', () => {
-      colorSeccion = btn.dataset.color;
-      document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('active', b === btn));
-      map.setPaintProperty('secciones-fill', 'fill-color', colorSeccionActivo());
+      aplicarColor(btn.dataset.color);
       renderLeyenda();
       if (panelAnclado && vistaPoligonos === 'secciones' && lastSeccionProps) {
         renderPanelSeccion(lastSeccionProps, true);
       }
+      syncUrl();
     });
   });
 
