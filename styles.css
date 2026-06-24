@@ -265,6 +265,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   background: rgba(0,0,0,0.04);
   color: var(--text);
 }
+.color-toggle { top: 208px; }
+.toggle-hidden { display: none; }
 
 /* ── Tooltip ── */
 .map-tooltip {
@@ -628,6 +630,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   #reset-btn { top: 76px; }
   .switch-pill { padding: 6px 12px 6px 6px; font-size: 12px; top: 122px; }
   .vista-toggle { top: 172px; }
+  .color-toggle { top: 216px; }
   .vista-btn { padding: 7px 12px; font-size: 12px; }
 
   .info-panel {

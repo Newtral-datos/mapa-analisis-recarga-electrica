@@ -12,9 +12,14 @@ let puntosVisibles = false;
 const MUNICIPIOS_FILE  = 'municipios.pmtiles';
 const MUNICIPIOS_LAYER = 'secciones'; // nombre de capa heredado del tippecanoe original
 let vistaPoligonos = 'municipios'; // 'secciones' | 'municipios'
+let colorSeccion = 'distancia'; // 'distancia' | 'cargadores10k' — solo aplica a la vista de secciones
 
 function capaPoligonoActual() {
   return vistaPoligonos === 'secciones' ? 'secciones-fill' : 'municipios-fill';
+}
+
+function colorSeccionActivo() {
+  return colorSeccion === 'cargadores10k' ? cargadores10kColor : distanciaColor;
 }
 
 /* Extensión a encuadrar por defecto: península + Baleares + Canarias */
@@ -69,15 +74,16 @@ function fmtDist(m) {
   return m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m)} m`;
 }
 
-/* ── Paleta de municipios por cargadores/10.000 hab. ──
-   Los municipios sin ningún cargador (el 70% del total) se pintan en gris neutro (#aaaaaa).
-   El resto se reparte en deciles (calculados solo entre los 2.446 municipios con al menos un
-   cargador) sobre la misma rampa que secciones, pero de más claro (menos cargadores) a más
-   oscuro (más cargadores) — orden inverso al de DECIL_COLORS. */
-const MUNI_SIN_CARGADORES = '#d8d8d8';
-const MUNI_SIN_DATOS = '#ffffff';
-const MUNI_BREAKS = [3.46, 5.28, 7.13, 9.37, 12.19, 16.82, 24.59, 41.41, 88.76];
-const MUNI_COLORS = [...DECIL_COLORS].reverse();
+/* ── Paleta por cargadores/10.000 hab. (municipios, y secciones en modo "Cargadores/10k hab") ──
+   Los polígonos sin ningún cargador se pintan en gris neutro. El resto se reparte en deciles
+   (calculados sobre los 2.446 municipios con al menos un cargador — pendiente de recalcular
+   sobre la distribución real de secciones cuando haya datos) sobre la misma rampa que la de
+   distancia, pero de más claro (menos cargadores) a más oscuro (más cargadores) — orden
+   inverso al de DECIL_COLORS. */
+const CARGADORES10K_SIN_CARGADORES = '#d8d8d8';
+const CARGADORES10K_SIN_DATOS = '#ffffff';
+const CARGADORES10K_BREAKS = [3.46, 5.28, 7.13, 9.37, 12.19, 16.82, 24.59, 41.41, 88.76];
+const CARGADORES10K_COLORS = [...DECIL_COLORS].reverse();
 
 /* coalesce a 0: si la propiedad falta o es null, comparar/dividir directamente
    con ['get', ...] lanza un error de tipo en MapLibre y la expresión entera
@@ -86,23 +92,23 @@ const POBLACION = ['coalesce', ['get', 'poblacion'], 0];
 const NUM_CARGADORES = ['coalesce', ['get', 'num_cargadores'], 0];
 const CARGADORES_POR_10K = ['/', ['*', NUM_CARGADORES, 10000], POBLACION];
 
-const municipioColor = [
+const cargadores10kColor = [
   'case',
-  /* Municipios sin población en el padrón (mancomunidades, comunidades de pastos, etc.) */
-  ['<=', POBLACION, 0], MUNI_SIN_DATOS,
-  ['==', CARGADORES_POR_10K, 0], MUNI_SIN_CARGADORES,
+  /* Polígonos sin población en el padrón (mancomunidades, comunidades de pastos, etc.) */
+  ['<=', POBLACION, 0], CARGADORES10K_SIN_DATOS,
+  ['==', CARGADORES_POR_10K, 0], CARGADORES10K_SIN_CARGADORES,
   [
     'step', CARGADORES_POR_10K,
-    MUNI_COLORS[0],
-    MUNI_BREAKS[0], MUNI_COLORS[1],
-    MUNI_BREAKS[1], MUNI_COLORS[2],
-    MUNI_BREAKS[2], MUNI_COLORS[3],
-    MUNI_BREAKS[3], MUNI_COLORS[4],
-    MUNI_BREAKS[4], MUNI_COLORS[5],
-    MUNI_BREAKS[5], MUNI_COLORS[6],
-    MUNI_BREAKS[6], MUNI_COLORS[7],
-    MUNI_BREAKS[7], MUNI_COLORS[8],
-    MUNI_BREAKS[8], MUNI_COLORS[9],
+    CARGADORES10K_COLORS[0],
+    CARGADORES10K_BREAKS[0], CARGADORES10K_COLORS[1],
+    CARGADORES10K_BREAKS[1], CARGADORES10K_COLORS[2],
+    CARGADORES10K_BREAKS[2], CARGADORES10K_COLORS[3],
+    CARGADORES10K_BREAKS[3], CARGADORES10K_COLORS[4],
+    CARGADORES10K_BREAKS[4], CARGADORES10K_COLORS[5],
+    CARGADORES10K_BREAKS[5], CARGADORES10K_COLORS[6],
+    CARGADORES10K_BREAKS[6], CARGADORES10K_COLORS[7],
+    CARGADORES10K_BREAKS[7], CARGADORES10K_COLORS[8],
+    CARGADORES10K_BREAKS[8], CARGADORES10K_COLORS[9],
   ],
 ];
 
@@ -122,31 +128,30 @@ function fmtCusec(cusec) {
   return `${ultimos5.slice(0, 2)}-${ultimos5.slice(2)}`;
 }
 
-/* ── Leyenda: barra de color escalonada por deciles (vista secciones) o placeholder (vista municipios) ── */
-function renderLeyenda() {
-  if (vistaPoligonos === 'municipios') {
-    const limites = [0, ...MUNI_BREAKS, null];
-    const segmentos = MUNI_COLORS.map((color, i) => {
-      const rango = i === 0 ? `< ${fmtPerCapita(limites[1])}`
-                  : i === MUNI_COLORS.length - 1 ? `> ${fmtPerCapita(limites[i])}`
-                  : `${fmtPerCapita(limites[i])} – ${fmtPerCapita(limites[i + 1])}`;
-      return `<span class="lp-seg" style="background:${color}" title="${rango}"></span>`;
-    }).join('');
+/* ── Leyenda: barra de color escalonada por deciles ── */
+function renderLeyendaCargadores10k() {
+  const limites = [0, ...CARGADORES10K_BREAKS, null];
+  const segmentos = CARGADORES10K_COLORS.map((color, i) => {
+    const rango = i === 0 ? `< ${fmtPerCapita(limites[1])}`
+                : i === CARGADORES10K_COLORS.length - 1 ? `> ${fmtPerCapita(limites[i])}`
+                : `${fmtPerCapita(limites[i])} – ${fmtPerCapita(limites[i + 1])}`;
+    return `<span class="lp-seg" style="background:${color}" title="${rango}"></span>`;
+  }).join('');
 
-    document.getElementById('leyenda-panel').innerHTML = `
-      <div class="lp-titulo">Cargadores por 10.000 hab.</div>
-      <div class="lp-swatch-row">
-        <span class="lp-swatch" style="background:${MUNI_SIN_CARGADORES}"></span>Sin cargadores
-      </div>
-      <div class="lp-bar">${segmentos}</div>
-      <div class="lp-bar-labels">
-        <span>0</span>
-        <span>${fmtPerCapita(MUNI_BREAKS[4])}</span>
-        <span>&gt; ${fmtPerCapita(MUNI_BREAKS[8])}</span>
-      </div>`;
-    return;
-  }
+  document.getElementById('leyenda-panel').innerHTML = `
+    <div class="lp-titulo">Cargadores por 10.000 hab.</div>
+    <div class="lp-swatch-row">
+      <span class="lp-swatch" style="background:${CARGADORES10K_SIN_CARGADORES}"></span>Sin cargadores
+    </div>
+    <div class="lp-bar">${segmentos}</div>
+    <div class="lp-bar-labels">
+      <span>0</span>
+      <span>${fmtPerCapita(CARGADORES10K_BREAKS[4])}</span>
+      <span>&gt; ${fmtPerCapita(CARGADORES10K_BREAKS[8])}</span>
+    </div>`;
+}
 
+function renderLeyendaDistancia() {
   const limites = [0, ...DECILES, null];
   const segmentos = DECIL_COLORS.map((color, i) => {
     const rango = i === 0 ? `< ${fmtDist(limites[1])}`
@@ -163,6 +168,18 @@ function renderLeyenda() {
       <span>${fmtDist(DECILES[4])}</span>
       <span>&gt; ${fmtDist(DECILES[8])}</span>
     </div>`;
+}
+
+function renderLeyenda() {
+  if (vistaPoligonos === 'municipios' || colorSeccion === 'cargadores10k') {
+    renderLeyendaCargadores10k();
+  } else {
+    renderLeyendaDistancia();
+  }
+  if (puntosVisibles) {
+    document.getElementById('leyenda-panel').insertAdjacentHTML('beforeend',
+      `<div class="lp-sep"></div><div class="lp-desc"><strong>Un punto puede tener más de un cargador</strong></div>`);
+  }
 }
 
 /* ── Carga ── */
@@ -196,7 +213,7 @@ map.on('load', async () => { try {
     'source-layer': SOURCE_LAYER,
     layout: { visibility: 'none' },
     paint: {
-      'fill-color': distanciaColor,
+      'fill-color': colorSeccionActivo(),
       'fill-opacity': 0.7,
     },
   });
@@ -225,7 +242,7 @@ map.on('load', async () => { try {
     source: 'municipios',
     'source-layer': MUNICIPIOS_LAYER,
     paint: {
-      'fill-color': municipioColor,
+      'fill-color': cargadores10kColor,
       'fill-opacity': 0.7,
     },
   });
@@ -318,9 +335,11 @@ map.on('load', async () => { try {
     map.setLayoutProperty('puntos-circle', 'visibility', puntosVisibles ? 'visible' : 'none');
     togglePuntosBtn.classList.toggle('active', puntosVisibles);
     togglePuntosBtn.setAttribute('aria-pressed', String(puntosVisibles));
+    renderLeyenda();
   });
 
   /* ── Toggle vista de polígonos (secciones / municipios) ── */
+  const colorToggle = document.getElementById('color-toggle');
   document.querySelectorAll('[data-vista]').forEach(btn => {
     btn.addEventListener('click', () => {
       vistaPoligonos = btn.dataset.vista;
@@ -331,11 +350,25 @@ map.on('load', async () => { try {
       map.setLayoutProperty('secciones-line', 'visibility', seccionesVisibles ? 'visible' : 'none');
       map.setLayoutProperty('municipios-fill', 'visibility', seccionesVisibles ? 'none' : 'visible');
       map.setLayoutProperty('municipios-line', 'visibility', seccionesVisibles ? 'none' : 'visible');
+      colorToggle.classList.toggle('toggle-hidden', !seccionesVisibles);
 
       panelAnclado = false;
       infoPanel.classList.add('ip-hidden');
       infoPanel.classList.remove('ip-anclado');
       renderLeyenda();
+    });
+  });
+
+  /* ── Toggle de color dentro de la vista de secciones (distancia / cargadores·10k hab) ── */
+  document.querySelectorAll('[data-color]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      colorSeccion = btn.dataset.color;
+      document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('active', b === btn));
+      map.setPaintProperty('secciones-fill', 'fill-color', colorSeccionActivo());
+      renderLeyenda();
+      if (panelAnclado && vistaPoligonos === 'secciones' && lastSeccionProps) {
+        renderPanelSeccion(lastSeccionProps, true);
+      }
     });
   });
 
@@ -346,11 +379,17 @@ map.on('load', async () => { try {
 }});
 
 /* ── Panel de info (hover, o anclado tras un click en un polígono) ── */
+let lastSeccionProps = null;
 function renderPanelSeccion(p, anclado = false) {
+  lastSeccionProps = p;
   const municipio = p.NMUN || '—';
   const dir       = [p.provincia, p.ccaa].filter(Boolean).join(', ');
   const dist      = p.dist_metros != null ? `${fmtMiles(p.dist_metros)} m` : '—';
   const pob       = p.poblacion != null ? fmtMiles(p.poblacion) : '—';
+  const numCargadores = p.num_cargadores != null ? fmtMiles(p.num_cargadores) : '—';
+  const cargadores10k = (p.num_cargadores != null && p.poblacion > 0)
+    ? fmtPerCapita((p.num_cargadores * 10000) / p.poblacion)
+    : '—';
 
   infoPanel.innerHTML = `
     <div class="ip-bar"></div>
@@ -368,6 +407,15 @@ function renderPanelSeccion(p, anclado = false) {
           <span class="ip-stat-key">Dist. cargador</span>
         </div>
         <div class="ip-stat">
+          <span class="ip-stat-val">${numCargadores}</span>
+          <span class="ip-stat-key">Cargadores</span>
+        </div>
+        ${colorSeccion === 'cargadores10k' ? `
+        <div class="ip-stat ip-stat--wide">
+          <span class="ip-stat-val">${cargadores10k}</span>
+          <span class="ip-stat-key">Cargadores / 10.000 hab.</span>
+        </div>` : ''}
+        <div class="ip-stat ip-stat--wide">
           <span class="ip-stat-val">${pob}</span>
           <span class="ip-stat-key">Población</span>
         </div>
